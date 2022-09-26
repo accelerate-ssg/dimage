@@ -2,7 +2,7 @@
 
 version       = "0.1.0"
 author        = "Jonas Schubert Erlandsson"
-description   = "Pure Nim, no external dependensies image dimension reader for all web supported image formats"
+description   = "Pure Nim, no external dependencies, image mime type and dimension reader for images"
 license       = "LGPL-3.0-only"
 srcDir        = "src"
 skipDirs      = @["tests"]
