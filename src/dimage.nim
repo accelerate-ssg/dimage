@@ -47,7 +47,7 @@ var types = {
 }.toTable
 
 proc get_mime_type*( path:string ): MimeType =
-  var extension = split_file( path ).ext[1..^1]
+  let extension = split_file( path ).ext[1..^1]
   types.get_or_default( extension, MimeType.Unknown )
 
 proc get_size*( path:string ): (int,int) =
@@ -70,7 +70,6 @@ proc get_size*( path:string ): (int,int) =
 proc main(args: seq[string]) =
   for path in args:
     echo $get_mime_type( path )
-    #var (width, height) = get_size( path )
     var (width, height) = get_size( path )
     if width != -1:
       echo "width " & $width & "px, height " & $height & "px"
