@@ -3,7 +3,7 @@
 version       = "0.2.0"
 author        = "Jonas Schubert Erlandsson"
 description   = "Pure Nim, no external dependencies, image mime type and dimension reader for images"
-license       = "LGPL-3.0-only"
+license       = "MIT"
 srcDir        = "src"
 skipDirs      = @["tests"]
 installExt    = @["nim"]
