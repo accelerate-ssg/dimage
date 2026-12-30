@@ -70,8 +70,11 @@ proc open_source*( path: string, source: var Source ): bool =
 proc close*( source: var Source ) =
   close( source.file )
 
-proc fetch( source: var Source, offset: int64, length: int ) =
-  let want = max( length, window_bytes )
+proc fetch( source: var Source, requested: int64, length: int ) =
+  # A request within the first window loads that window, which every
+  # reader and the detection read from first.
+  let offset = if requested + length <= window_bytes: 0'i64 else: requested
+  let want = max( int( requested - offset ) + length, window_bytes )
   let available = int( min( int64( want ), source.size - offset ))
   if source.bytes_read + available > max_read_bytes:
     raise new_exception( ReadLimit, "read limit of " & $max_read_bytes & " bytes reached" )
@@ -91,9 +94,9 @@ proc read*( source: var Source, offset: int64, length: int ): string =
   let window_end = source.window_start + source.window.len
   if offset < source.window_start or offset + length > window_end:
     source.fetch( offset, length )
-    if source.window.len < length:
-      fail "file is truncated"
   let start = int( offset - source.window_start )
+  if start + length > source.window.len:
+    fail "file is truncated"
   source.window[start ..< start + length]
 
 proc starts_with*( source: var Source, signature: string, offset: int64 = 0 ): bool =
