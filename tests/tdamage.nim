@@ -18,17 +18,30 @@ proc lengths( size: int ): seq[int] =
     if size - back > 64: result.add size - back
 
 suite "truncated copies":
+  # HEIF, WebP and ICO readers check that the file is as long as its
+  # structure says, so any cut is unreadable. The others stop reading once
+  # they have their answer, so a cut after that point is still read; below
+  # it, and only below it, the file is unreadable.
   for fixture in fixtures:
     test fixture.file:
       let bytes = read_file( examples & fixture.file )
       let path = scratch / "cut" & fixture.format.extension_for
+      var readable_from = -1
       for length in lengths( bytes.len ):
         write_file( path, bytes[0 ..< length] )
         let answer = probe( path )
-        if answer.readable:
-          # Possible once everything the reader needs is there.
-          check answer.matches( fixture )
         check answer.readable or answer.reason.len > 0
+        if fixture.format in {Format.AVIF, Format.HEIC, Format.WebP, Format.ICO}:
+          check not answer.readable
+        elif answer.readable:
+          if readable_from < 0: readable_from = length
+          if fixture.format == Format.GIF and fixture.animated and not answer.animated:
+            # Cut between its frames: read as the still image it now is.
+            check answer.width == fixture.width and answer.height == fixture.height
+          else:
+            check answer.matches( fixture )
+        else:
+          check readable_from < 0 # unreadable only below the point
 
 suite "damaged copies":
   test "flipped bytes never crash and never give a size from nowhere":
