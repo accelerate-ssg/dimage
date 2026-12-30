@@ -74,19 +74,23 @@ Extensions: `jpg jpeg jpe jfif pjpeg pjp`, `png apng`, `gif`, `webp`,
   height. Damaged EXIF is ignored, not fatal.
 - **PNG and APNG**: the size from `IHDR`. The chunks up to the first `IDAT`
   are walked; animated when an `acTL` among them announces more than one
-  frame (a one-frame APNG shows as a still image).
+  frame (a one-frame APNG shows as a still image). An `eXIf` chunk among
+  them rotates it as in JPEG.
 - **GIF**: the size of the logical screen. Animated when a second image
   follows the first. The blocks are walked until the second image, the
   trailer or the read limit; if a first frame alone is larger than the read
-  limit, a NETSCAPE looping extension before it decides.
+  limit, a NETSCAPE looping extension before it decides. A file that ends,
+  or holds junk, after its first image is read as a still image.
 - **WebP**: lossy (`VP8 `), lossless (`VP8L`) and extended (`VP8X`) forms.
-  Extended files give the canvas size, and their animation flag.
+  Extended files give the canvas size, their animation flag, and the
+  rotation of their `EXIF` chunk.
 - **AVIF and HEIC**: one reader for both, walking the box structure. The
   size is the primary item's (`pitm`), from its `ispe` property: never a
   thumbnail's, a tile's or an alpha plane's. A grid of tiles is reported
   at the size of the whole picture. `clap` (crop) and `irot` are applied;
-  `imir` changes no size. A file with an image sequence track (`moov`) is
-  animated; if it has no primary item, the size is the track's (`tkhd`).
+  `imir` changes no size. A file with a movie box (`moov`), which holds
+  an image sequence, is animated; if it has no primary item, the size is
+  that of its first picture or video track (`tkhd`).
   The brands in `ftyp` decide between AVIF and HEIC.
 - **SVG and ICO**: recognised, and readable, with no size.
 
@@ -97,14 +101,17 @@ header beyond the 1 MiB cap on a HEIF `meta` box.
 
 ## Limits
 
-- A file cut short after the part the reader needs can still be read:
-  JPEG and SVG are not checked past their headers, PNG past its first
-  `IDAT`, GIF past its second frame. The answer is then right for what the
-  file was. A file cut inside that part is unreadable.
+- A file cut short is unreadable for AVIF, HEIC, WebP and ICO, whose
+  readers check the file is as long as its structure says. JPEG, PNG, GIF
+  and SVG readers stop once they have their answer, so a file cut after
+  that point (after the frame header, the first `IDAT`, the second frame)
+  is still read, with the size it would have had. An animated GIF cut
+  between its first two frames reads as a still image.
 - A JPEG whose height is given later in a DNL segment is unreadable.
 - The rotation in a HEIF track's matrix (`tkhd`) is not applied.
-- EXIF orientation in WebP, PNG, AVIF and HEIC files is ignored, as browsers
-  ignore it there (HEIF uses `irot`).
+- EXIF orientation is applied in JPEG, PNG and WebP, as libvips applies
+  it; in AVIF and HEIC only `irot` counts. Browsers may differ for PNG and
+  WebP.
 - For SVG and ICO no size is read: an SVG scales, an icon holds several.
 - Not read: JPEG 2000, JPEG XL, BMP, TIFF.
 
