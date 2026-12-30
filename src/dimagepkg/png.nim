@@ -1,33 +1,42 @@
-import std/[streams, endians]
+## PNG and APNG: the size comes from IHDR, which must be the first chunk.
+## The chunks up to the first IDAT are walked by their lengths; an acTL
+## chunk among them that announces more than one frame makes it animated.
+##
+## References: PNG specification (third edition), sections 5 and 11.3.6.
 
-type
-  Errors* = enum
-    IOError = (1, "Could not open file")
-    Invalid = (2, "File is not a valid PNG")
+import common
 
-const PNG_SIGNATURE = 0x0A1A0A0D474E5089
+const
+  signature* = "\x89PNG\r\n\x1A\n"
+  max_chunks = 4096
 
-proc read_int32( stream: FileStream ): int =
-  var raw = stream.readUInt32()
-  bigEndian32( result.addr, raw.addr)
-
-proc get_size*( path: string ): (int,int) =
-  var file: File
-
-  if open(file, path, fm_read, -1):
-    var stream = new_file_stream( file )
-    defer: stream.close()
-
-    onFailedAssert(msg):
-      echo msg & " - x is unknown."
-      return (-1,2)
-    doAssert stream.readInt64() == PNG_SIGNATURE
-
-    stream.set_position(16)
-
-    let width = stream.read_int32()
-    let height = stream.read_int32()
-
-    return ( width, height )
-  else:
-    return (-1,1)
+proc read_png*( source: var Source ): Image =
+  if not source.starts_with( signature ):
+    fail "not a PNG: no PNG signature"
+  let header = source.read( 8, 25 ) # length, "IHDR", 13 bytes, CRC
+  if header[4 ..< 8] != "IHDR" or u32be( header, 0 ) != 13:
+    fail "damaged PNG: first chunk is not IHDR"
+  let width = u32be( header, 8 )
+  let height = u32be( header, 12 )
+  var animated = false
+  var offset = 33'i64
+  for _ in 0 ..< max_chunks:
+    let chunk = source.read( offset, 8 )
+    let length = u32be( chunk, 0 )
+    let kind = chunk[4 ..< 8]
+    if length > 0x7FFF_FFFF:
+      fail "damaged PNG: chunk length out of range"
+    if offset + 12 + length > source.size:
+      fail "file is truncated"
+    case kind
+    of "IDAT":
+      return sized( Format.PNG, width, height, animated )
+    of "IEND":
+      fail "damaged PNG: no image data"
+    of "acTL":
+      if length >= 8:
+        animated = u32be( source.read( offset + 8, 4 ), 0 ) > 1
+    else:
+      discard
+    offset += 12 + length
+  fail "damaged PNG: no image data within " & $max_chunks & " chunks"

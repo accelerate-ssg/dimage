@@ -1,38 +1,68 @@
-# The following GIF Signature identifies  the  data  following  as  a valid GIF
-# image stream.  It consists of the following six characters: G I F 8 7 a
-#
-# LSB first
-#
-# Width  7-0 byte 1 and 7-0 byte 2
-# Height 7-0 byte 1 and 7-0 byte 2
+## GIF: the size is the logical screen in the header. It is animated when
+## a second image follows the first, so the blocks are walked, skipping
+## image data by its sub-block lengths, until a second image, the trailer
+## or the read limit. If the limit comes first, the NETSCAPE looping
+## extension, which animated GIFs carry before their first frame, decides.
+##
+## Reference: GIF89a specification.
 
-import std/[streams, endians]
+import common
 
-type
-  Errors* = enum
-    IOError = (1, "Could not open file")
-    Invalid = (2, "File is not a valid Gif")
+const
+  signature87* = "GIF87a"
+  signature89* = "GIF89a"
+  max_blocks = 100_000
 
-proc read_int16( stream:FileStream ): int =
-  var raw = stream.readUInt16()
-  littleEndian16( result.addr, raw.addr)
+proc skip_sub_blocks( source: var Source, offset: var int64 ) =
+  ## Steps over a chain of data sub-blocks and its zero terminator.
+  while true: # ends: each step reads at least one byte of the budget
+    let length = u8( source.read( offset, 1 ), 0 )
+    offset += 1 + length
+    if length == 0:
+      return
 
-proc get_size*( path: string ): (int,int) =
-  var file: File
-
-  if open(file, path, fm_read, -1):
-    var stream = new_file_stream( path, fm_read )
-    defer: stream.close()
-
-    onFailedAssert(msg):
-      return (-1,2)
-
-    let magic_bytes = stream.readStr(6)
-    doAssert magic_bytes == "GIF87a" or magic_bytes == "GIF89a"
-
-    let width = stream.read_int16()
-    let height = stream.read_int16()
-
-    return ( width, height )
-  else:
-    return (-1,1)
+proc read_gif*( source: var Source ): Image =
+  if not ( source.starts_with( signature87 ) or source.starts_with( signature89 )):
+    fail "not a GIF: no GIF signature"
+  let header = source.read( 0, 13 )
+  let width = u16le( header, 6 )
+  let height = u16le( header, 8 )
+  let flags = u8( header, 10 )
+  var offset = 13'i64
+  if ( flags and 0x80 ) != 0:
+    offset += 3 * ( 2 shl ( flags and 7 ))
+  var images = 0
+  var loops = false
+  try:
+    for _ in 0 ..< max_blocks:
+      let introducer = u8( source.read( offset, 1 ), 0 )
+      offset += 1
+      case introducer
+      of 0x2C: # image descriptor
+        images += 1
+        if images == 2:
+          return sized( Format.GIF, width, height, animated = true )
+        let local = u8( source.read( offset, 9 ), 8 )
+        offset += 9
+        if ( local and 0x80 ) != 0:
+          offset += 3 * ( 2 shl ( local and 7 ))
+        offset += 1 # LZW minimum code size
+        source.skip_sub_blocks( offset )
+      of 0x21: # extension
+        let label = source.read( offset, 1 )
+        offset += 1
+        if label == "\xFF" and offset + 12 <= source.size and
+           source.read( offset, 12 ) == "\x0BNETSCAPE2.0":
+          loops = true
+        source.skip_sub_blocks( offset )
+      of 0x3B: # trailer
+        if images == 0:
+          fail "damaged GIF: no image"
+        return sized( Format.GIF, width, height )
+      else:
+        fail "damaged GIF: unknown block " & $introducer
+    fail "damaged GIF: too many blocks"
+  except ReadLimit as error:
+    if images == 0:
+      raise error
+    sized( Format.GIF, width, height, animated = loops )
