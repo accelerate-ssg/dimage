@@ -1,9 +1,9 @@
 # Package
 
-version       = "0.1.0"
+version       = "0.2.0"
 author        = "Jonas Schubert Erlandsson"
-description   = "Pure Nim, no external dependensies image dimension reader for all web supported image formats"
-license       = "LGPL-3.0-only"
+description   = "Pure Nim, no external dependencies, image mime type and dimension reader for images"
+license       = "MIT"
 srcDir        = "src"
 skipDirs      = @["tests"]
 installExt    = @["nim"]
@@ -12,5 +12,4 @@ bin           = @["dimage"]
 
 # Dependencies
 
-requires "nim >= 1.6.0"
-requires "cligen >= 1.5.28"
+requires "nim >= 2.4.4"
