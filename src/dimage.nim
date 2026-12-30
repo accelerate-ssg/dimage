@@ -13,6 +13,11 @@ import dimagepkg/[common, gif, heif, ico, jpeg, png, svg, webp]
 export Format, max_read_bytes
 
 type
+  FormatSource* {.pure.} = enum
+    ## Where the format of a readable file was learnt.
+    Extension = "extension" ## the file's extension chose the reader
+    Detection = "detection" ## the content did, after the extension failed
+
   Probe* = object
     ## The answer for one file. Nothing about it is a magic number: a file
     ## is `readable` or it has a `reason`.
@@ -24,6 +29,7 @@ type
       width*: int      ## as displayed: after any rotation the file asks for
       height*: int
       animated*: bool
+      source*: FormatSource
     of false:
       reason*: string
 
@@ -53,6 +59,20 @@ proc reader_for_extension( path: string ): tuple[known: bool, reader: Reader] =
   of ".ico", ".cur": ( true, ICO )
   else: ( false, JPEG )
 
+proc detect( source: var Source ): tuple[known: bool, reader: Reader] =
+  ## The reader for what the content's signature says the file is.
+  let head = source.read( 0, int( min( source.size, 32 )))
+  template has( signature: string, at = 0 ): bool =
+    head.len >= at + signature.len and head[at ..< at + signature.len] == signature
+  if has( jpeg.signature ): ( true, JPEG )
+  elif has( png.signature ): ( true, PNG )
+  elif has( gif.signature87 ) or has( gif.signature89 ): ( true, GIF )
+  elif has( webp.riff ) and has( webp.webp, 8 ): ( true, WebP )
+  elif has( "ftyp", 4 ): ( true, HEIF )
+  elif has( "\0\0\1\0" ) or has( "\0\0\2\0" ): ( true, ICO )
+  elif head.strip( trailing = false ).starts_with( "<" ) or has( "\xEF\xBB\xBF<" ): ( true, SVG )
+  else: ( false, JPEG )
+
 proc read( source: var Source, reader: Reader ): Image =
   case reader
   of JPEG: read_jpeg( source )
@@ -77,7 +97,9 @@ proc name( reader: Reader ): string = ( $reader ).to_lower_ascii
 
 proc probe*( path: string ): Probe {.raises: [].} =
   ## What the image at `path` is, its displayed size and whether it is
-  ## animated. The extension chooses the reader. Never raises.
+  ## animated. The extension chooses the reader; only if that reader
+  ## cannot read the file is the format detected from its content and the
+  ## reader for that tried. Never raises.
   var source: Source
   try:
     if not open_source( path, source ):
@@ -87,18 +109,38 @@ proc probe*( path: string ): Probe {.raises: [].} =
   defer: source.close()
 
   var image: Image
+  var failures: seq[string]
   let by_extension = reader_for_extension( path )
-  if not by_extension.known:
+  if by_extension.known:
+    let failure = source.attempt( by_extension.reader, image )
+    if failure == "":
+      return Probe( readable: true, bytes_read: source.bytes_read,
+                    format: image.format, has_size: image.has_size,
+                    width: image.width, height: image.height,
+                    animated: image.animated, source: FormatSource.Extension )
+    failures.add "as " & by_extension.reader.name & " (extension): " & failure
+  else:
     let extension = split_file( path ).ext
-    return Probe( readable: false, reason:
-      if extension == "": "no extension" else: "unknown extension " & extension )
-  let failure = source.attempt( by_extension.reader, image )
-  if failure != "":
-    return Probe( readable: false, bytes_read: source.bytes_read,
-                  reason: "as " & by_extension.reader.name & ": " & failure )
-  Probe( readable: true, bytes_read: source.bytes_read,
-         format: image.format, has_size: image.has_size,
-         width: image.width, height: image.height, animated: image.animated )
+    failures.add( if extension == "": "no extension" else: "unknown extension " & extension )
+
+  var detected: tuple[known: bool, reader: Reader]
+  try:
+    detected = source.detect()
+  except CatchableError as error:
+    failures.add "detection: " & error.msg
+  if not detected.known:
+    if failures.len == 1: failures.add "detection: no known signature"
+  elif by_extension.known and detected.reader == by_extension.reader:
+    discard # the reader that failed is the one the content asks for
+  else:
+    let failure = source.attempt( detected.reader, image )
+    if failure == "":
+      return Probe( readable: true, bytes_read: source.bytes_read,
+                    format: image.format, has_size: image.has_size,
+                    width: image.width, height: image.height,
+                    animated: image.animated, source: FormatSource.Detection )
+    failures.add "as " & detected.reader.name & " (detected): " & failure
+  Probe( readable: false, bytes_read: source.bytes_read, reason: failures.join( "; " ))
 
 proc `$`*( probe: Probe ): string =
   if not probe.readable:
@@ -108,6 +150,8 @@ proc `$`*( probe: Probe ): string =
     result.add " " & $probe.width & "x" & $probe.height
   if probe.animated:
     result.add " animated"
+  if probe.source == FormatSource.Detection:
+    result.add " (detected)"
 
 when is_main_module:
   proc main() =
