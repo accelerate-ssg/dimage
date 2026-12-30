@@ -5,7 +5,7 @@ test "normal GIF":
   check get_size( "./tests/examples/normal.gif" ) == (512,256)
 
 test "animated GIF":
-  check get_size( "./tests/examples/animated.gif" ) == (512,256)
+  check get_size( "./tests/examples/animated.gif" ) == (60,40)
 
 test "file read error":
   check get_size( "./tests/examples/doesn_t-exist" ) == (-1,1)

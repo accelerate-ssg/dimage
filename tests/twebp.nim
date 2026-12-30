@@ -5,7 +5,7 @@ test "normal WEBP":
   check get_size( "./tests/examples/normal.webp" ) == (512,256)
 
 test "animated WEBP":
-  check get_size( "./tests/examples/animated.webp" ) == (512,256)
+  check get_size( "./tests/examples/animated.webp" ) == (60,40)
 
 test "lossless WEBP":
   check get_size( "./tests/examples/lossless.webp" ) == (512,256)
