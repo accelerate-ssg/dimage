@@ -1,0 +1,76 @@
+## Damaged, cut short, random, empty and missing files: always a clean
+## answer, never an exception, never a wrong size.
+
+import std/[os, random, unittest]
+import dimage, expected
+
+let scratch = get_temp_dir() / "dimage-damage-" & $get_current_process_id()
+create_dir( scratch )
+
+proc lengths( size: int ): seq[int] =
+  ## Every length up to 64 bytes, then doubling, then near the end.
+  for length in 0 .. min( size - 1, 64 ): result.add length
+  var length = 128
+  while length < size:
+    result.add length
+    length *= 2
+  for back in [64, 16, 4, 1]:
+    if size - back > 64: result.add size - back
+
+suite "truncated copies":
+  for fixture in fixtures:
+    test fixture.file:
+      let bytes = read_file( examples & fixture.file )
+      let path = scratch / "cut" & fixture.format.extension_for
+      for length in lengths( bytes.len ):
+        write_file( path, bytes[0 ..< length] )
+        let answer = probe( path )
+        if answer.readable:
+          # Possible once everything the reader needs is there.
+          check answer.matches( fixture )
+        check answer.readable or answer.reason.len > 0
+
+suite "damaged copies":
+  test "flipped bytes never crash and never give a size from nowhere":
+    var rng = init_rand( 2022 )
+    for fixture in fixtures:
+      let bytes = read_file( examples & fixture.file )
+      for round in 0 ..< 200:
+        var damaged = bytes
+        for _ in 0 .. rng.rand( 8 ):
+          damaged[rng.rand( min( damaged.high, 512 ))] = char( rng.rand( 255 ))
+        let path = scratch / "damaged" & fixture.format.extension_for
+        write_file( path, damaged )
+        let answer = probe( path )
+        if answer.readable and answer.has_size:
+          check answer.width in 1 .. 1 shl 30 and answer.height in 1 .. 1 shl 30
+        check answer.bytes_read <= max_read_bytes
+
+suite "not images at all":
+  test "random bytes":
+    var rng = init_rand( 1 )
+    for round in 0 ..< 500:
+      var bytes = new_string( rng.rand( 4096 ))
+      for c in bytes.mitems: c = char( rng.rand( 255 ))
+      for name in ["random.jpg", "random.png", "random.gif", "random.webp",
+                   "random.avif", "random.heic", "random.ico", "random"]:
+        write_file( scratch / name, bytes )
+        let answer = probe( scratch / name )
+        check not answer.readable
+        check answer.reason.len > 0
+
+  test "an empty file":
+    for name in ["empty.jpg", "empty.avif", "empty.svg", "empty"]:
+      write_file( scratch / name, "" )
+      let answer = probe( scratch / name )
+      check not answer.readable
+
+  test "a missing file":
+    let answer = probe( scratch / "missing.jpg" )
+    check not answer.readable
+    check answer.reason == "cannot open file"
+
+  test "a directory":
+    check not probe( scratch ).readable
+
+remove_dir( scratch )
