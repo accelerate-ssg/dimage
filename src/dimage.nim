@@ -78,4 +78,4 @@ proc main(args: seq[string]) =
   quit(0)
 
 when isMainModule:
-  import cligen; dispatch main
+  main( command_line_params() )

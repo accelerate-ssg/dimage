@@ -13,4 +13,3 @@ bin           = @["dimage"]
 # Dependencies
 
 requires "nim >= 1.6.0"
-requires "cligen >= 1.5.28"
