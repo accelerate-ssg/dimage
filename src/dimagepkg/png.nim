@@ -1,14 +1,16 @@
 ## PNG and APNG: the size comes from IHDR, which must be the first chunk.
 ## The chunks up to the first IDAT are walked by their lengths; an acTL
-## chunk among them that announces more than one frame makes it animated.
+## chunk among them that announces more than one frame makes it animated,
+## and an eXIf chunk among them can rotate it.
 ##
 ## References: PNG specification (third edition), sections 5 and 11.3.6.
 
-import common
+import common, exif
 
 const
   signature* = "\x89PNG\r\n\x1A\n"
   max_chunks = 4096
+  max_exif_bytes = 256 * 1024
 
 proc read_png*( source: var Source ): Image =
   if not source.starts_with( signature ):
@@ -19,6 +21,7 @@ proc read_png*( source: var Source ): Image =
   let width = u32be( header, 8 )
   let height = u32be( header, 12 )
   var animated = false
+  var orientation = 1
   var offset = 33'i64
   for _ in 0 ..< max_chunks:
     let chunk = source.read( offset, 8 )
@@ -30,12 +33,15 @@ proc read_png*( source: var Source ): Image =
       fail "file is truncated"
     case kind
     of "IDAT":
-      return sized( Format.PNG, width, height, animated )
+      return sized( Format.PNG, width, height, animated ).oriented( orientation )
     of "IEND":
       fail "damaged PNG: no image data"
     of "acTL":
       if length >= 8:
         animated = u32be( source.read( offset + 8, 4 ), 0 ) > 1
+    of "eXIf":
+      if length <= max_exif_bytes:
+        orientation = exif.orientation( source.read( offset + 8, int( length )))
     else:
       discard
     offset += 12 + length

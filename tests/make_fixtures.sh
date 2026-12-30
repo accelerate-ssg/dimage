@@ -41,3 +41,7 @@ magick -delay 10 -size 60x40 xc:red xc:blue -loop 0 animated.gif
 ffmpeg -loglevel error -y -f lavfi -i "testsrc=size=60x40:rate=5:duration=0.6" -plays 0 -f apng animated.png
 magick -delay 10 -size 60x40 xc:red xc:blue -loop 0 -quality 50 animated.webp
 ffmpeg -loglevel error -y -f lavfi -i "testsrc=size=60x40:rate=5:duration=0.6" -c:v libaom-av1 -cpu-used 8 -crf 50 -pix_fmt yuv420p animated.avif
+
+# EXIF orientation outside JPEG: libvips carries it into PNG (eXIf) and WebP
+vips copy orientation-6.jpg orientation-6.png
+vips copy orientation-6.jpg orientation-6.webp

@@ -27,6 +27,7 @@ const fixtures* = [
   e( "still.png", Format.PNG, 60, 40 ),
   e( "normal.png", Format.PNG, 512, 256 ),
   e( "animated.png", Format.PNG, 60, 40, animated = true ),
+  e( "orientation-6.png", Format.PNG, 40, 60 ), # eXIf
   e( "still.gif", Format.GIF, 60, 40 ),
   e( "normal.gif", Format.GIF, 512, 256 ),
   e( "animated.gif", Format.GIF, 60, 40, animated = true ),
@@ -36,6 +37,7 @@ const fixtures* = [
   e( "lossless.webp", Format.WebP, 512, 256 ),
   e( "still-extended.webp", Format.WebP, 60, 40 ),
   e( "animated.webp", Format.WebP, 60, 40, animated = true ),
+  e( "orientation-6.webp", Format.WebP, 40, 60 ), # EXIF chunk
   e( "still.avif", Format.AVIF, 60, 40 ),
   e( "normal.avif", Format.AVIF, 512, 256 ),
   e( "rotated.avif", Format.AVIF, 40, 60 ),
