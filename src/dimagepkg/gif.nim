@@ -3,6 +3,9 @@
 ## image data by its sub-block lengths, until a second image, the trailer
 ## or the read limit. If the limit comes first, the NETSCAPE looping
 ## extension, which animated GIFs carry before their first frame, decides.
+## A file that ends, or holds junk, where the next block should be is read
+## as having the images seen so far: browsers show such files, and old
+## sites have them.
 ##
 ## Reference: GIF89a specification.
 
@@ -35,6 +38,8 @@ proc read_gif*( source: var Source ): Image =
   var loops = false
   try:
     for _ in 0 ..< max_blocks:
+      if offset >= source.size and images == 1:
+        return sized( Format.GIF, width, height ) # no trailer
       let introducer = u8( source.read( offset, 1 ), 0 )
       offset += 1
       case introducer
@@ -60,6 +65,8 @@ proc read_gif*( source: var Source ): Image =
           fail "damaged GIF: no image"
         return sized( Format.GIF, width, height )
       else:
+        if images == 1:
+          return sized( Format.GIF, width, height ) # junk after the image
         fail "damaged GIF: unknown block " & $introducer
     fail "damaged GIF: too many blocks"
   except ReadLimit as error:
