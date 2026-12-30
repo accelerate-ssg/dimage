@@ -9,9 +9,10 @@
 ## applied in the order the item lists them: `clap` crops, `irot` by 90 or
 ## 270 degrees swaps width and height, `imir` changes neither.
 ##
-## Image sequences live in the `moov` box, as tracks. A file with such a
-## track is animated. If it has no primary item as well, the size is the
-## track's, from `tkhd`.
+## Image sequences live in the `moov` box, as tracks; a still image has
+## none, so a file with a `moov` box is animated. If it has no primary item
+## as well, the size is that of its first picture or video track, from
+## `tkhd`.
 ##
 ## The top-level boxes are walked by their sizes; only `ftyp`, `meta` and
 ## the start of `moov` are read.
@@ -37,8 +38,8 @@ type
 
 iterator boxes( data: string, start, stop: int, partial = false ): Box =
   ## The boxes in `data[start ..< stop]`. With `partial`, the data may have
-  ## been cut short and a box running past it ends the walk; otherwise
-  ## that is damage.
+  ## been cut short, and a box running past it is cut to what is there;
+  ## otherwise that is damage.
   var offset = start
   var count = 0
   while offset + 8 <= stop:
@@ -55,8 +56,9 @@ iterator boxes( data: string, start, stop: int, partial = false ): Box =
     if size < header:
       fail "damaged HEIF: box size " & $size
     if size > stop - offset: # not offset + size: that can overflow
-      if partial: break
-      fail "damaged HEIF: box runs past its parent"
+      if not partial:
+        fail "damaged HEIF: box runs past its parent"
+      size = stop - offset
     yield Box( kind: data.tag( offset + 4 ), body: offset + header,
                stop: offset + int( size ))
     offset += int( size )
@@ -205,12 +207,15 @@ proc read_heif*( source: var Source ): Image =
       moov = Box( kind: kind, body: length, stop: take )
     offset += size
 
-  let animated = moov.kind != "" and read_track( moov_data, moov ).found
+  # Still HEIF images never have a movie box: it holds the sequence.
+  let animated = moov.kind != ""
   if meta.kind != "" and meta_data.child( meta, "pitm", skip = 4 ).kind != "":
     result = read_primary( meta_data, meta, format )
     result.animated = animated
   elif animated:
     let track = read_track( moov_data, moov )
+    if not track.found:
+      fail "damaged HEIF: no primary item and no image track"
     result = sized( format, track.width, track.height, animated = true )
   else:
-    fail "damaged HEIF: neither a primary item nor an image track"
+    fail "damaged HEIF: no primary item and no image sequence"
