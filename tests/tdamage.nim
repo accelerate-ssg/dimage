@@ -46,6 +46,27 @@ suite "damaged copies":
           check answer.width in 1 .. 1 shl 30 and answer.height in 1 .. 1 shl 30
         check answer.bytes_read <= max_read_bytes
 
+  test "4-byte fields set to extreme values never crash":
+    for fixture in fixtures:
+      let bytes = read_file( examples & fixture.file )
+      let path = scratch / "extreme" & fixture.format.extension_for
+      for at in 0 ..< min( bytes.len - 4, 600 ):
+        for value in ["\0\0\0\0", "\0\0\0\1", "\x7F\xFF\xFF\xFF", "\xFF\xFF\xFF\xFF"]:
+          var damaged = bytes
+          damaged[at ..< at + 4] = value
+          write_file( path, damaged )
+          let answer = probe( path )
+          check answer.bytes_read <= max_read_bytes
+
+  test "64-bit box sizes that overflow":
+    let ftyp = "\0\0\0\x18ftypavif\0\0\0\0mif1avif"
+    let huge = "\0\0\0\1" & "free" & "\x7F\xFF\xFF\xFF\xFF\xFF\xFF\xFF"
+    write_file( scratch / "top.avif", ftyp & huge )
+    check not probe( scratch / "top.avif" ).readable
+    let meta = "\0\0\0\x24meta\0\0\0\0" & huge & "\0\0\0\0\0\0\0\0"
+    write_file( scratch / "nested.avif", ftyp & meta )
+    check not probe( scratch / "nested.avif" ).readable
+
 suite "not images at all":
   test "random bytes":
     var rng = init_rand( 1 )

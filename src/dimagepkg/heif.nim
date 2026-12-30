@@ -54,7 +54,7 @@ iterator boxes( data: string, start, stop: int, partial = false ): Box =
       size = stop - offset
     if size < header:
       fail "damaged HEIF: box size " & $size
-    if offset + size > stop:
+    if size > stop - offset: # not offset + size: that can overflow
       if partial: break
       fail "damaged HEIF: box runs past its parent"
     yield Box( kind: data.tag( offset + 4 ), body: offset + header,
@@ -174,7 +174,7 @@ proc read_heif*( source: var Source ): Image =
       size = source.size - offset
     if size < length:
       fail "damaged HEIF: box size " & $size
-    if offset + size > source.size:
+    if size > source.size - offset: # not offset + size: that can overflow
       fail "file is truncated"
     let kind = header.tag( 4 )
     if count == 1:
